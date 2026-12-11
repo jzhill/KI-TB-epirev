@@ -457,10 +457,14 @@ reg_combined <- reg_combined %>%
     # 1. Specific severe sites for any age
     # 2. Any EPTB in <15y except isolated lymphadenopathy
     
+    # Only defined for EPTB: NA if not EPTB (or ptb_eptb missing),
+    # TRUE if severe, FALSE if EPTB but not severe
+
     type_severe_eptb = case_when(
-      ptb_eptb == "eptb" & if_any(all_of(eptb_severe_all), ~ .x == TRUE) ~ TRUE,
-      age_clean < 15 & ptb_eptb == "eptb" & if_any(all_of(eptb_severe_u15), ~ .x == TRUE) ~ TRUE,
-      TRUE ~ NA
+      is.na(ptb_eptb) | ptb_eptb != "eptb" ~ NA,
+      if_any(all_of(eptb_severe_all), ~ .x == TRUE) ~ TRUE,
+      age_clean < 15 & if_any(all_of(eptb_severe_u15), ~ .x == TRUE) ~ TRUE,
+      .default = FALSE
     )
   )
 
