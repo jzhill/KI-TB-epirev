@@ -359,7 +359,23 @@ disease_template <- c(
   "site_cns",         # Brain/Spinal Cord
   "site_gu",          # Kidney/Genitourinary
   "site_skin",
-  "site_ento"         # Eye, Nose, Throat, Ophthal
+  "site_ento"         # Ear, Nose, Throat, Ophthal
+)
+
+# Universal Severe EPTB (Explicitly listed in WHO definition)
+eptb_severe_all <- c(
+  "type_miliary", 
+  "type_meningitis", 
+  "site_bone_joint", 
+  "type_potts", 
+  "site_pericardial"
+)
+
+# Paediatric EPTB Severity (Anything except isolated lymphadenopathy)
+# We remove the non-EPTB categories and the lymphadenitis flag
+eptb_severe_u15 <- setdiff(
+  disease_template, 
+  c("ptb_eptb", "site_pulmonary", "type_lymphadenitis", "type_severe_paed")
 )
 
 
@@ -432,9 +448,26 @@ reg_combined <- reg_combined %>%
   # Make sure that ptb_eptb is character
   mutate(ptb_eptb = str_to_lower(as.character(ptb_eptb)))
 
-disease_cols <- c(disease_cols_raw, "has_any_disease_data", disease_template)
+## Derived disease classifications --------------------
 
-disease_cols_clean <- c("has_any_disease_data", disease_template)
+reg_combined <- reg_combined %>%
+  mutate(
+    
+    # WHO Definition: Severe EPTB
+    # 1. Specific severe sites for any age
+    # 2. Any EPTB in <15y except isolated lymphadenopathy
+    
+    type_severe_eptb = case_when(
+      ptb_eptb == "eptb" & if_any(all_of(eptb_severe_all), ~ .x == TRUE) ~ TRUE,
+      age_clean < 15 & ptb_eptb == "eptb" & if_any(all_of(eptb_severe_u15), ~ .x == TRUE) ~ TRUE,
+      TRUE ~ NA
+    )
+  )
+
+
+disease_cols <- c(disease_cols_raw, "has_any_disease_data", disease_template, "type_severe_eptb")
+
+disease_cols_clean <- c("has_any_disease_data", disease_template, "type_severe_eptb")
 
 
 
