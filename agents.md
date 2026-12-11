@@ -58,7 +58,7 @@ When proposing code, you **must** adhere to these preferences:
 
 2.  **Process**: Add the cleaning logic to `R/02_clean_data.R`.
 
-3.  **Audit**: Add the new variable to the `cleaning_map` in `02_` to ensure it appears in the `data_error_log.csv` if parsing fails.
+3.  **Audit**: Add the new variable to the `cleaning_map` in `02_` to ensure it appears in the `data_error_log.csv` if parsing fails. Exception: derived flags that are `NA` by design (e.g. `type_severe_eptb`, which is only defined for EPTB) are not added to `cleaning_map`, because the audit flags any raw value with an `NA` result and would log every non-applicable row as an error. Check these with `table(ptb_eptb, <flag>, useNA = "ifany")` instead.
 
 ### Handling Messy Strings & Geography
 
