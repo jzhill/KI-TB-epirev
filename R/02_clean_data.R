@@ -14,7 +14,7 @@ library(tidyverse)
 library(lubridate)
 library(skimr)
 library(epikit)
-library(qs)
+library(qs2)
 
 source(here("R", "functions_all.R"))
 
@@ -28,11 +28,11 @@ if (!file.exists(ref_file)) stop("Reference file missing. Run Script 01 first.")
 
 current_ref <- readLines(ref_file, n = 1)
 current_dir <- here("data-processed", current_ref)
-raw_path <- file.path(current_dir, "register_combined_raw.qs")
+raw_path <- file.path(current_dir, "register_combined_raw.qs2")
 
 if (!file.exists(raw_path)) stop("Raw file not found in: ", current_dir)
 
-reg_combined_raw <- qread(raw_path)
+reg_combined_raw <- qs_read(raw_path)
 
 raw_cols <- reg_combined_raw %>% colnames()
 
@@ -1221,7 +1221,7 @@ if (nrow(data_error_log) > 0) {
 }
 
 # Output Clean Combined Register Data
-qsave(reg_clean, file.path(current_dir, "register_combined_clean.qs"))
+qs_save(reg_clean, file.path(current_dir, "register_combined_clean.qs2"))
 write_csv(reg_clean, file.path(current_dir, "register_combined_clean.csv"))
 
 # Output skim to .csv

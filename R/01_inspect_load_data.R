@@ -4,7 +4,7 @@ library(here)
 library(tidyverse)
 library(readxl)
 library(tidyxl)
-library(qs)
+library(qs2)
 
 source(here("R", "functions_all.R"))
 
@@ -189,10 +189,10 @@ if (nrow(duplicates) > 0) {
 write_csv(bind_rows(tech_summary), here(current_dir, "sheet_technical_summary.csv"))
 write_csv(bind_rows(header_verification), here(current_dir, "header_verification.csv"))
 
-# Raw register .qs and .csv files
+# Raw register .qs2 and .csv files
 
-qsave(register_list, file.path(current_dir, "register_raw_list.qs"))
-qsave(register_combined_raw, file.path(current_dir, "register_combined_raw.qs"))
+qs_save(register_list, file.path(current_dir, "register_raw_list.qs2"))
+qs_save(register_combined_raw, file.path(current_dir, "register_combined_raw.qs2"))
 write_csv(register_combined_raw, file.path(current_dir, "register_combined_raw.csv"))
 
 message("Inspection and loading complete. Current source register reference set to: ", current_ref)

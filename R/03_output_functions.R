@@ -14,7 +14,7 @@ library(here)
 library(tidyverse)
 library(lubridate)
 library(scales)
-library(qs)
+library(qs2)
 library(flextable)
 library(officer)
 
@@ -105,7 +105,7 @@ get_annual_pop_est <- function(path, build_script, build_if_missing = TRUE) {
     message("Building denominators via: ", build_script)
     source(build_script)
   }
-  return(qread(path))
+  return(qs_read(path))
 }
 
 

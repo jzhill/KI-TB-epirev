@@ -1,6 +1,6 @@
 library(here)
 library(tidyverse)
-library(qs)
+library(qs2)
 
 source(here("R", "functions_all.R"))
 
@@ -446,7 +446,7 @@ annual_pop_final <- bind_rows(annual_nivs, annual_aggregates) %>%
 # 6. Output ---------------------------------------------------------------
 
 # Save processed files
-qsave(annual_pop_final, here("data-processed", "annual_population_estimates.qs"))
+qs_save(annual_pop_final, here("data-processed", "annual_population_estimates.qs2"))
 write_csv(annual_pop_final, here("data-processed", "annual_population_estimates.csv"))
 
 # Helper for wide-format exports

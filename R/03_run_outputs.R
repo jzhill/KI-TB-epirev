@@ -7,7 +7,7 @@
 # Packages --------------------------------------------------------
 library(here)
 library(tidyverse)
-library(qs)
+library(qs2)
 library(flextable)
 
 # 1. Setup Environment --------------------------------------------
@@ -29,12 +29,12 @@ if (!dir.exists(outputs_dir)) dir.create(outputs_dir, recursive = TRUE)
 # 2. Load Data ----------------------------------------------------
 
 # Load Cleaned Register
-reg_clean <- qread(file.path(current_dir, "register_combined_clean.qs"))
+reg_clean <- qs_read(file.path(current_dir, "register_combined_clean.qs2"))
 
 # Load Master Denominators (The single hierarchical file from Goal 1)
 pop_master <- get_annual_pop_est(
-  path = here("data-processed", "annual_population_estimates.qs"),
-  build_script = here("R", "04_annual_pop_est.R")
+  path = here("data-processed", "annual_population_estimates.qs2"),
+  build_script = here("R", "04_island_pop_est_shareshift.R")
 )
 
 # Set global year range for the review
