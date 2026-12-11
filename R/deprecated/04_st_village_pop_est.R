@@ -1,7 +1,7 @@
 # Title and Description --------------------------------------------
 # Build annual South Tarawa village population estimates (interpolate/extrapolate)
 # Input:  data-raw/pop_st_village_census.csv
-# Output: data-processed/annual_pop_st_village_est.qs
+# Output: data-processed/annual_pop_st_village_est.qs2
 # Author: Jeremy Hill (via Assistant)
 # Last modified: 2026-01-31
 
@@ -10,7 +10,7 @@
 library(here)
 library(tidyverse)
 library(lubridate)
-library(qs)
+library(qs2)
 
 # Source ---------------
 
@@ -156,7 +156,7 @@ annual_pop_st_village_est <- annual_pop_st_village_est %>%
 
 # Save outputs -----------------------------------------------------
 
-qsave(annual_pop_st_village_est, here("data-processed", "annual_pop_st_village_est.qs"))
+qs_save(annual_pop_st_village_est, here("data-processed", "annual_pop_st_village_est.qs2"))
 write_csv(annual_pop_st_village_est, here("data-processed", "annual_pop_st_village_est.csv"))
 
 message("Saved annual ST village population estimates")

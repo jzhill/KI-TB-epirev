@@ -1,10 +1,10 @@
 # Title: Build Unified Annual Population Estimates (Geo & Sex)
 # Input:  data-raw/pop_census_long.csv
-# Output: data-processed/annual_population_estimates.qs
+# Output: data-processed/annual_population_estimates.qs2
 
 library(here)
 library(tidyverse)
-library(qs)
+library(qs2)
 
 source(here("R", "functions_all.R"))
 
@@ -346,7 +346,7 @@ annual_pop_final <- annual_pop_reconciled %>%
     name, year, sex
   )
 
-qsave(annual_pop_final, here("data-processed", "annual_population_estimates.qs"))
+qs_save(annual_pop_final, here("data-processed", "annual_population_estimates.qs2"))
 write_csv(annual_pop_final, here("data-processed", "annual_population_estimates.csv"))
 
 # Function to save wide format CSVs

@@ -14,7 +14,7 @@ This repository contains the data science pipeline for the Kiribati National Tub
 
 4.  **Data Acquisition**: Ensure the raw `.xlsx` TB register is placed in `data-raw/register/`.
 
-5.  **Execution**: Run scripts sequentially: `R/01_inspect_load_data.R`, then `R/02_clean_data.R`.
+5.  **Execution**: Run scripts sequentially: `R/01_inspect_load_data.R`, then `R/02_clean_data.R`, then `R/03_run_outputs.R` (tables and plots, saved to `outputs/`). The population denominators are built automatically by `R/04_island_pop_est_shareshift.R` the first time they are needed (see "04: Helper Scripts").
 
 ## About this Analysis
 
@@ -78,6 +78,10 @@ Summary of pipeline:
 
 -   `~/R`: The engine room. Contains modular scripts and `functions_all.R`.
 
+-   `~/R/deprecated`: Superseded scripts kept for reference only. They are not part of the pipeline.
+
+-   `~/outputs`: Created automatically. `03_run_outputs.R` writes a dated folder of tables and plots here for each run.
+
 -   `~/figures` & `~/reports`: Destination for final epidemiological outputs.
 
 -   `~/renv`: Folders for R package management (ensures the code works on your machine exactly as it did on ours).
@@ -104,7 +108,7 @@ This is a .csv file that translates the visual header blocks into clean analysab
 
 A multi-sheet lookup tool that resolves messy, free-text addresses into official census-coded islands and villages. It includes a `lookup_table` that translates common misspellings or local synonyms into standardized geographic identifiers.
 
-### pop_island_census.csv
+### pop_census_long.csv
 
 Contains historical population data from the 1947–2020 Kiribati Censuses. This provides the denominators required to calculate Case Notification Rates (CNR) per 100,000 population.
 
@@ -207,9 +211,21 @@ A mix of cleaning methods are used, for example including existing tools provide
 
 ### 04: Helper Scripts
 
--   **Population Estimates**: Extrapolates annual population figures between census years using linear growth assumptions, providing yearly denominators for trend analysis.
+-   **Population Estimates** (`04_island_pop_est_shareshift.R`): Builds annual population denominators from the census data using a national growth model with shares allocated down to division, island, council and South Tarawa village, disaggregated by sex. Output: `data-processed/annual_population_estimates.qs2` (and `.csv`). This is an auxiliary script, not a required step: `03_run_outputs.R` runs it automatically if the output file is missing. Re-run it manually (and delete the old `.qs2` first) only when the census data or the method changes.
 
 -   **Geography Inference**: Handles the complex task of matching text strings against the `geo_helper` reference.
+
+### 03: Outputs
+
+`03_run_outputs.R` is a console runner that loads the cleaned register and the population estimates, then generates a catalog of tables and plots (demographics, case notification rates by geography, proportion trends, monthly and seasonal trends, and population model diagnostics) into `outputs/<yymmdd>_<register reference>/`. If the population estimates file is missing, it runs the auxiliary share-shift script (`04_`) first. The underlying functions are in `03_output_functions.R`.
+
+### Deprecated scripts
+
+`R/deprecated/` holds earlier scripts that have been replaced: the separate island, village and combined population estimate scripts, and the April 2025 analysis scripts for CNR by geography, PTB proportion and age distribution (superseded by `03_run_outputs.R`; the PTB per-year table and the age-distribution chart were not ported). They are kept for reference only and are not part of the pipeline.
+
+### Object storage
+
+Intermediate R objects are saved with the `qs2` package (`.qs2` files) for speed and to preserve data types. The older `qs` package is no longer on CRAN.
 
 ## Analysis and Outputs
 

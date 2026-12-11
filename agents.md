@@ -14,6 +14,14 @@ The pipeline is designed to handle **non-rectangular, visual Excel data** spanni
 
 -   **The "Reference Slug"**: All processed data is stored in `data-processed/<reference_slug>/`. This slug is derived from the source filename (e.g., `TB_Register_20240501`).
 
+-   **Population Denominators (auxiliary `04_` script, not a numbered pipeline step)**: `R/04_island_pop_est_shareshift.R` is the single script that builds annual population estimates (national growth model with shares allocated down to division, island, council and South Tarawa village, with sex disaggregation) from `data-raw/pop_census_long.csv`. It writes `data-processed/annual_population_estimates.qs2` (and `.csv`). `get_annual_pop_est()` in `R/03_output_functions.R` runs this script if the file is missing.
+
+-   **Outputs Catalog**: `R/03_run_outputs.R` is a console runner that reads the cleaned register and the population estimates and writes tables and plots to `outputs/<yymmdd>_<reference_slug>/`. Plot and table logic lives in `R/03_output_functions.R`.
+
+-   **Deprecated Code**: Superseded scripts are kept in `R/deprecated/` for reference only. Do not source, extend or fix them. Currently: `04_annual_pop_est.R`, `04_island_pop_est.R`, `04_st_village_pop_est.R` (all replaced by the share-shift script above), and the April 2025 analysis scripts `03_CNR_geo.R` (replaced by `build_cnr_tables()`/`build_cnr_plots()`), `03.3_PTB_prop.R` (plot replaced by `build_proportion_data()`; its per-year PTB table was not ported) and `03.2_age_dist.R` (age-distribution chart not ported). They read the old `.rds` pipeline output and old column names (`OI_ST`, `notification_year`, `disease_ptb`), so they will not run.
+
+-   **Environment (`renv`)**: `.Rprofile` creates the standard folders and activates `renv` at startup. Package versions are pinned in `renv.lock` (snapshot type: implicit). Do not run `install.packages()`; use `renv::install()` and `renv::snapshot()`, and flag any lockfile change.
+
 ## 2. Technical Stack & Coding Standards
 
 When proposing code, you **must** adhere to these preferences:
@@ -32,7 +40,7 @@ When proposing code, you **must** adhere to these preferences:
 
     -   *Note: At least 4 dashes are required for RStudio outline recognition.*
 
--   **Object Storage**: Use `qs::qsave()` and `qs::qread()` for intermediate data objects to preserve data types and speed.
+-   **Object Storage**: Use `qs2::qs_save()` and `qs2::qs_read()` (files use the `.qs2` extension; the `qs` package is no longer on CRAN) for intermediate data objects to preserve data types and speed.
 
 ## 3. Data Governance (Critical)
 

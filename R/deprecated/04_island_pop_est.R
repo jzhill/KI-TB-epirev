@@ -1,7 +1,7 @@
 # Title and Description --------------------------------------------
 # Build annual island population estimates (interpolate/extrapolate)
 # Input:  data-raw/pop_island_census.csv
-# Output: data-processed/annual_pop_island_est.qs
+# Output: data-processed/annual_pop_island_est.qs2
 # Author: Jeremy Hill
 # Last modified: 2026-01-19
 
@@ -9,7 +9,7 @@
 library(here)
 library(tidyverse)
 library(lubridate)
-library(qs)
+library(qs2)
 
 # Source ---------------
 
@@ -175,7 +175,7 @@ annual_pop_island_est <- annual_pop_island_est %>%
 
 # Save outputs -----------------------------------------------------
 
-qsave(annual_pop_island_est, here("data-processed", "annual_pop_island_est.qs"))
+qs_save(annual_pop_island_est, here("data-processed", "annual_pop_island_est.qs2"))
 write_csv(annual_pop_island_est, here("data-processed", "annual_pop_island_est.csv"))
 
 
