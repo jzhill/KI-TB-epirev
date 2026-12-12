@@ -275,6 +275,12 @@ build_demo_table_stoi <- function(
     # Handle Levels and Ordering
     all_found_values <- unique(res$value)
     standard_levels  <- setdiff(all_found_values, c("unclassified", "not recorded"))
+
+    # Factor variables (e.g. age groups): keep the factor's own (natural) order, not alphabetical
+    src_levels <- levels(df_all[[rlang::as_name(var_sym)]])
+    if (!is.null(src_levels)) {
+      standard_levels <- c(intersect(src_levels, standard_levels), setdiff(standard_levels, src_levels))
+    }
     final_ordering   <- c(standard_levels, "unclassified", "not recorded")
     
     res <- res %>%
@@ -290,7 +296,9 @@ build_demo_table_stoi <- function(
         ST        = format_cell(ST_n, denom_st), 
         OI        = format_cell(OI_n, denom_oi),
         P         = replace_na(p_fmt, ""), 
-        Sig       = sig
+        Sig       = sig,
+        # Numeric columns for the companion CSV (dropped before the flextable is built)
+        All_n, ST_n, OI_n, p_value = p_raw
       )
   }
   
@@ -304,7 +312,8 @@ build_demo_table_stoi <- function(
     ST = format(denom_st, big.mark = ","), 
     OI = format(denom_oi, big.mark = ","),
     P = "", 
-    Sig = ""
+    Sig = "",
+    All_n = denom_all, ST_n = denom_st, OI_n = denom_oi, p_value = NA_real_
   )
   
   # Sex, age, registration category, PTB/EPTB
@@ -379,7 +388,8 @@ build_demo_table_stoi <- function(
       ST = format_cell(ST_n,  denom_st), 
       OI = format_cell(OI_n,  denom_oi),
       P = p_fmt, 
-      Sig = sig_stars
+      Sig = sig_stars,
+      All_n, ST_n, OI_n, p_value = p_raw
     )
   
   # Combine success row with the rest of the outcome table
@@ -388,7 +398,7 @@ build_demo_table_stoi <- function(
   
   # Final Assembly
   
-  final_df <- bind_rows(
+  final_df_num <- bind_rows(
     all_cases, 
     sex_tab, 
     age_tab, 
@@ -398,6 +408,18 @@ build_demo_table_stoi <- function(
     dr_tab, 
     outcome_tab)
   
+  # Formatted table (feeds the flextable) and numeric table (feeds the companion CSV)
+  final_df <- final_df_num %>% select(Attribute, Group, All, ST, OI, P, Sig)
+
+  data_numeric <- final_df_num %>%
+    transmute(
+      attribute = Attribute, group = str_trim(Group),
+      all_n = All_n, all_denom = denom_all,
+      st_n = ST_n,   st_denom = denom_st,
+      oi_n = OI_n,   oi_denom = denom_oi,
+      p_value_st_vs_oi = p_value
+    )
+
   ft_obj <- final_df %>%
     as_grouped_data(groups = "Attribute") %>%
     as_flextable(hide_grouplabel = TRUE) %>%
@@ -412,6 +434,7 @@ build_demo_table_stoi <- function(
   
   return(list(
     data = final_df, 
+    data_numeric = data_numeric,
     ft = ft_obj, 
     metadata = list(
       years = c(year_min, year_max), 
@@ -458,12 +481,15 @@ build_cnr_tables <- function(
       filter(geo == tier_name, year %in% years_range, !(name %in% exclude_geos))
     
     reg_col <- reg_col_mapping[tier_name]
-    cases_raw <- reg_clean %>% filter(reg_year %in% years_range, !(island %in% exclude_geos))
+    cases_raw <- reg_clean %>% filter(reg_year %in% years_range)
     
+    # National keeps every case; sub-national tiers drop excluded (unclassified) geographies
     if (tier_name == "national") {
       cases_raw <- cases_raw %>% mutate(target_name = "kiribati")
     } else {
-      cases_raw <- cases_raw %>% mutate(target_name = str_to_lower(as.character(.data[[reg_col]])))
+      cases_raw <- cases_raw %>%
+        filter(!(island %in% exclude_geos)) %>%
+        mutate(target_name = str_to_lower(as.character(.data[[reg_col]])))
     }
     
     # Get cases for specified geos, then aggregate
@@ -753,3 +779,402 @@ plot_sex_ratio_diagnostics <- function(ratio_data, target_geo = "island") {
 
 
 
+
+
+# Companion Aggregate Tables (CSV) -------------------------------------
+
+# Long-format aggregate tables for the Kiribati TB NSP situation analysis.
+# No patient-level data: every row is a stratum count, rate or percentage.
+# Base columns: year, geo_level, geo, sex, age_group, measure, numerator,
+# denominator, value, notes. Table-specific stratum columns (e.g. case_type)
+# sit between age_group and measure. All "pct_" measures are on a 0-100 scale.
+# Year = registration (notification) year. Zero-count strata are included.
+
+## Helper: column order -------------
+
+finish_long <- function(d, extra = character()) {
+  base_cols <- c("year", "geo_level", "geo", "sex", "age_group", "measure",
+                 "numerator", "denominator", "value", "notes")
+  missing_cols <- setdiff(base_cols, names(d))
+  if (length(missing_cols) > 0) d[missing_cols] <- NA
+  d %>%
+    mutate(notes = as.character(notes)) %>%
+    select(year, geo_level, geo, sex, age_group, all_of(extra),
+           measure, numerator, denominator, value, notes) %>%
+    arrange(geo_level, geo, across(all_of(extra)), age_group, sex, measure, year)
+}
+
+## Builder -------------
+
+# reg_clean: cleaned register. cnr_list: output of build_cnr_tables().
+# Returns a named list of tibbles, one per CSV.
+
+build_companion_tables <- function(
+    reg_clean,
+    cnr_list,
+    year_start = 1998,
+    year_end = 2024
+) {
+  
+  years <- year_start:year_end
+  label_missing <- function(x) coalesce(as.character(x), "not recorded")
+  
+  df <- reg_clean %>%
+    mutate(reg_year = suppressWarnings(as.integer(as.character(reg_year)))) %>%
+    filter(reg_year %in% years) %>%
+    mutate(
+      sex_lab = str_to_lower(label_missing(sex_clean)),
+      age_lab = label_missing(age_group_who)
+    )
+  
+  # Counts by year x sex (plus a "total" sex row), with optional extra grouping columns
+  sex_counts <- function(d, ...) {
+    bind_rows(
+      d %>% group_by(year = reg_year, sex = sex_lab, ...) %>% summarise(n = n(), .groups = "drop"),
+      d %>% group_by(year = reg_year, ...) %>% summarise(n = n(), .groups = "drop") %>% mutate(sex = "total")
+    )
+  }
+  
+  national <- list(geo_level = "national", geo = "kiribati")
+  
+  ## 1. notifications_by_year -------------
+  
+  nat <- cnr_list$national %>% filter(year %in% years)
+  
+  n_direct <- sex_counts(df) %>%
+    filter(sex %in% c("total", "male", "female")) %>%
+    complete(year = years, sex = c("total", "male", "female"), fill = list(n = 0))
+  
+  notifications_by_year <- bind_rows(
+    n_direct %>% transmute(year, sex, measure = "notifications", value = n),
+    nat %>% transmute(year, sex, measure = "population", value = population),
+    nat %>% transmute(year, sex, measure = "cnr_per_100k",
+                      numerator = cases, denominator = population, value = cnr)
+  ) %>%
+    mutate(geo_level = national$geo_level, geo = national$geo, age_group = "all") %>%
+    finish_long()
+  
+  ## 2. by_geography_year -------------
+  
+  geo_df <- cnr_list[setdiff(names(cnr_list), "national")] %>%
+    bind_rows() %>%
+    filter(year %in% years)
+  
+  by_geography_year <- bind_rows(
+    geo_df %>% transmute(year, geo_level = geo, geo = name, sex, measure = "notifications", value = cases),
+    geo_df %>% transmute(year, geo_level = geo, geo = name, sex, measure = "cnr_per_100k",
+                         numerator = cases, denominator = population, value = cnr)
+  ) %>%
+    mutate(age_group = "all") %>%
+    finish_long()
+  
+  ## 3. by_age_sex_year -------------
+  
+  age_lvls <- c(levels(df$age_group_who), "not recorded")
+  
+  age_counts <- sex_counts(df, age_group = age_lab) %>%
+    complete(year = years, sex = c("total", "male", "female", "not recorded"),
+             age_group = age_lvls, fill = list(n = 0)) %>%
+    group_by(year, sex) %>%
+    mutate(denom = sum(n)) %>%
+    ungroup() %>%
+    mutate(
+      # WHO child groups are 0-4 and 5-14
+      child_0_14 = case_when(
+        age_group %in% c("0-4", "5-14") ~ TRUE,
+        age_group %in% c("unclassified", "not recorded") ~ NA,
+        TRUE ~ FALSE
+      )
+    )
+  
+  by_age_sex_year <- bind_rows(
+    age_counts %>% transmute(year, sex, age_group, child_0_14, measure = "notifications", value = n),
+    age_counts %>% transmute(year, sex, age_group, child_0_14, measure = "pct_of_sex_notifications",
+                             numerator = n, denominator = denom,
+                             value = if_else(denom > 0, 100 * n / denom, NA_real_))
+  ) %>%
+    mutate(geo_level = national$geo_level, geo = national$geo) %>%
+    finish_long(extra = "child_0_14")
+  
+  ## 4. by_bact_site_year -------------
+  
+  bs <- df %>% mutate(bact_status = label_missing(bc_cd_dx_comp), site = label_missing(ptb_eptb))
+  
+  bs_counts <- bind_rows(
+    bs %>% count(year = reg_year, bact_status, site),
+    bs %>% count(year = reg_year, bact_status) %>% mutate(site = "all"),
+    bs %>% count(year = reg_year, site) %>% mutate(bact_status = "all"),
+    bs %>% count(year = reg_year) %>% mutate(bact_status = "all", site = "all")
+  ) %>%
+    complete(year = years,
+             bact_status = c("bc", "cd", "unclassified", "not recorded", "all"),
+             site = c("ptb", "eptb", "unclassified", "not recorded", "all"),
+             fill = list(n = 0))
+  
+  bs_counts <- bs_counts %>%
+    left_join(bs_counts %>% filter(bact_status == "all", site == "all") %>% select(year, denom = n), by = "year")
+  
+  by_bact_site_year <- bind_rows(
+    bs_counts %>% transmute(year, bact_status, site, measure = "notifications", value = n),
+    bs_counts %>% transmute(year, bact_status, site, measure = "pct_of_year_notifications",
+                            numerator = n, denominator = denom,
+                            value = if_else(denom > 0, 100 * n / denom, NA_real_))
+  ) %>%
+    mutate(geo_level = national$geo_level, geo = national$geo, sex = "total", age_group = "all") %>%
+    finish_long(extra = c("bact_status", "site"))
+  
+  ## 5. outcomes_by_year -------------
+  
+  outcome_lvls <- union(
+    c("cured", "completed", "failed", "died", "ltfu", "tf_out", "ne", "sld", "unclassified", "not recorded"),
+    label_missing(df$outcome_clean)
+  )
+  
+  oc_base <- df %>%
+    mutate(outcome = label_missing(outcome_clean)) %>%
+    count(year = reg_year, sex = sex_lab, age_group = age_lab, outcome)
+  
+  oc_all <- bind_rows(
+    oc_base,
+    oc_base %>% group_by(year, age_group, outcome) %>% summarise(n = sum(n), .groups = "drop") %>% mutate(sex = "total"),
+    oc_base %>% group_by(year, sex, outcome) %>% summarise(n = sum(n), .groups = "drop") %>% mutate(age_group = "all"),
+    oc_base %>% group_by(year, outcome) %>% summarise(n = sum(n), .groups = "drop") %>% mutate(sex = "total", age_group = "all")
+  ) %>%
+    filter(sex %in% c("total", "male", "female")) %>%
+    complete(year = years, sex = c("total", "male", "female"),
+             age_group = c("all", age_lvls), outcome = outcome_lvls, fill = list(n = 0)) %>%
+    group_by(year, sex, age_group) %>%
+    mutate(denom = sum(n)) %>%
+    ungroup()
+  
+  # Derived outcome: treatment success = cured + completed
+  oc_success <- oc_all %>%
+    group_by(year, sex, age_group) %>%
+    summarise(n = sum(n[outcome %in% c("cured", "completed")]), denom = first(denom), .groups = "drop") %>%
+    mutate(outcome = "treatment_success")
+  
+  oc_all <- bind_rows(oc_all, oc_success)
+  
+  outcomes_by_year <- bind_rows(
+    oc_all %>% transmute(year, sex, age_group, outcome, measure = "notifications", value = n),
+    oc_all %>% transmute(year, sex, age_group, outcome, measure = "pct_of_notifications",
+                         numerator = n, denominator = denom,
+                         value = if_else(denom > 0, 100 * n / denom, NA_real_))
+  ) %>%
+    mutate(geo_level = national$geo_level, geo = national$geo) %>%
+    finish_long(extra = "outcome")
+  
+  ## 6. case_type_year -------------
+  
+  cat_found <- unique(na.omit(as.character(df$cat_clean)))
+  cat_main  <- c("new", "relapse", "failure", "ltfu", "tf_in", "other")
+  cat_lvls  <- c(cat_main, setdiff(cat_found, cat_main), "not recorded")
+  
+  ct_counts <- df %>%
+    mutate(case_type = label_missing(cat_clean)) %>%
+    count(year = reg_year, case_type) %>%
+    complete(year = years, case_type = cat_lvls, fill = list(n = 0)) %>%
+    group_by(year) %>%
+    mutate(denom = sum(n)) %>%
+    ungroup()
+  
+  case_type_year <- bind_rows(
+    ct_counts %>% transmute(year, case_type, measure = "notifications", value = n),
+    ct_counts %>% transmute(year, case_type, measure = "pct_of_year_notifications",
+                            numerator = n, denominator = denom,
+                            value = if_else(denom > 0, 100 * n / denom, NA_real_))
+  ) %>%
+    mutate(geo_level = national$geo_level, geo = national$geo, sex = "total", age_group = "all") %>%
+    finish_long(extra = "case_type")
+  
+  ## 7. data_completeness -------------
+  
+  completeness_vars <- c("sex_clean", "age_clean", "age_group_who", "date_reg_clean",
+                         "oi_st", "island", "st_village", "ptb_eptb", "bc_cd_dx_comp",
+                         "drtb_clean", "cat_clean", "outcome_clean")
+  
+  completeness <- map_dfr(completeness_vars, function(v) {
+    # st_village only applies to South Tarawa notifications
+    d <- if (v == "st_village") df %>% filter(oi_st %in% "st") else df
+    d %>%
+      mutate(.val = as.character(.data[[v]])) %>%
+      group_by(year = reg_year) %>%
+      summarise(n_total = n(), n_missing = sum(is.na(.val)),
+                n_unclassified = sum(.val %in% "unclassified"), .groups = "drop") %>%
+      complete(year = years, fill = list(n_total = 0, n_missing = 0, n_unclassified = 0)) %>%
+      mutate(variable = v,
+             notes = if (v == "st_village") "denominator = South Tarawa notifications only" else NA_character_)
+  })
+  
+  data_completeness <- bind_rows(
+    completeness %>% transmute(year, variable, notes, measure = "pct_missing",
+                               numerator = n_missing, denominator = n_total,
+                               value = if_else(n_total > 0, 100 * n_missing / n_total, NA_real_)),
+    completeness %>% transmute(year, variable, notes, measure = "pct_unclassified",
+                               numerator = n_unclassified, denominator = n_total,
+                               value = if_else(n_total > 0, 100 * n_unclassified / n_total, NA_real_))
+  ) %>%
+    mutate(geo_level = national$geo_level, geo = national$geo, sex = "total", age_group = "all") %>%
+    finish_long(extra = "variable")
+  
+  list(
+    notifications_by_year = notifications_by_year,
+    by_geography_year     = by_geography_year,
+    by_age_sex_year       = by_age_sex_year,
+    by_bact_site_year     = by_bact_site_year,
+    outcomes_by_year      = outcomes_by_year,
+    case_type_year        = case_type_year,
+    data_completeness     = data_completeness
+  )
+}
+
+
+# Tables README -------------------------------------------------------
+
+# Writes tables/README.md: one line per CSV plus run metadata.
+# Years covered per CSV are read from the CSVs themselves.
+
+write_tables_readme <- function(
+    tables_dir,
+    reg_clean,
+    pop_master,
+    current_ref,
+    year_start = 1998,
+    year_end = 2024
+) {
+  
+  # Metadata
+  
+  register_file <- list.files(here::here("data-raw", "register"), pattern = "\\.xlsx?$")[1]
+  rec_code      <- str_match(current_ref, "rec_(\\d{6})")[, 2]
+  rec_date      <- if (is.na(rec_code)) "not parsed from file name" else format(as.Date(rec_code, "%y%m%d"))
+  reg_years     <- range(as.integer(reg_clean$reg_year), na.rm = TRUE)
+  census_years  <- read_csv(here::here("data-raw", "pop_census_long.csv"), show_col_types = FALSE) %>%
+    pull(year) %>% unique() %>% sort()
+  
+  # Catalog of CSVs
+  
+  tiers <- c("national", "division", "oi_st", "island", "council", "village")
+  pop_denom <- "Annual population estimates (data-processed/annual_population_estimates.qs2)"
+  
+  catalog <- bind_rows(
+    tibble(
+      file = c("notifications_by_year.csv", "by_geography_year.csv", "by_age_sex_year.csv",
+               "by_bact_site_year.csv", "outcomes_by_year.csv", "case_type_year.csv",
+               "data_completeness.csv"),
+      contents = c(
+        "National notifications, population and CNR per 100,000, by year and sex (total/male/female).",
+        "Notifications and CNR per 100,000 by year, sex and geography (division, oi_st, island, council, village); zero-count strata included.",
+        "Notifications by WHO age group x sex x year, with child_0_14 flag (TRUE for 0-4 and 5-14), and % age distribution within each sex.",
+        "Notifications by bacteriological status (bc = confirmed, cd = clinically diagnosed) x site (ptb/eptb) x year; 'all' rows are margins.",
+        "Treatment outcomes by registration year, overall and by sex x WHO age group; treatment_success = cured + completed.",
+        "Notifications by registration category (new, relapse, failure, ltfu, tf_in, other) x year.",
+        "Number and % missing (NA) or 'unclassified' per key register variable per year."
+      ),
+      denominator = c(
+        paste0(pop_denom, "; 'notifications' rows have none."),
+        paste0(pop_denom, " for the geography and sex."),
+        "None for counts (no age-specific population, so no age-specific CNR); pct denominator = all notifications of that sex in that year.",
+        "pct denominator = all notifications in that year.",
+        "pct denominator = all notifications in the stratum-year, including 'not recorded' and 'ne'.",
+        "pct denominator = all notifications in that year.",
+        "Denominator = notifications that year (South Tarawa only for st_village)."
+      ),
+      caveats = c(
+        "National numerator includes every register row, including those with unclassified geography.",
+        "Rows with unclassified or missing geography appear in no geography. Island, council and village populations are modelled, so small-area CNRs are indicative.",
+        "Not-recorded age/sex strata shown explicitly.",
+        "'not recorded' = blank in register (bc_cd_dx_comp). Proportions use all notifications as denominator, matching the plot_trend_* figures.",
+        "Cohort year = registration year, not treatment start year. Recent years may include unevaluated outcomes ('not recorded').",
+        "Not recorded = blank category in register.",
+        "Percent on a 0-100 scale."
+      )
+    ),
+    tibble(
+      file = "table_1_demographics.csv",
+      contents = "Numeric version of Table 1: n and denominators for All, South Tarawa and Outer Islands; p-value is ST vs OI (chi-squared).",
+      denominator = "Total registered cases; ST and OI columns use cases with classified geography only.",
+      caveats = "Covers every register year in the run, including the partial latest year."
+    ),
+    expand_grid(tier = tiers, mode = c("total", "sex")) %>%
+      transmute(
+        file = paste0("plot_cnr_", mode, "_", tier, ".csv"),
+        contents = if_else(mode == "total",
+                           paste0("CNR data behind plot_cnr_total_", tier, ".png (male, female and total)."),
+                           paste0("CNR data behind plot_cnr_sex_", tier, ".png (male and female only).")),
+        denominator = pop_denom,
+        caveats = "Sub-national tiers exclude rows with unclassified or missing geography; the national tier includes all rows."
+      ),
+    tibble(
+      file = c("plot_trend_ptb.csv", "plot_trend_bc.csv", "plot_trend_child.csv"),
+      contents = c("Proportion pulmonary TB by year (national, ST, OI).",
+                   "Proportion bacteriologically confirmed by year (national, ST, OI).",
+                   "Proportion aged 0-9 by year (national, ST, OI)."),
+      denominator = "All notifications that year (ST/OI: those with classified geography).",
+      caveats = "prop is a 0-1 fraction, as plotted."
+    ),
+    tibble(
+      file = c("plot_trend_monthly.csv", "plot_trend_seasonal.csv"),
+      contents = c("Monthly notification counts (by date registered).",
+                   "Same monthly counts with calendar month and the per-month mean used in the seasonal plot."),
+      denominator = "None.",
+      caveats = "Months after the last register entry are zero-filled, so the latest partial year is understated."
+    ),
+    tibble(
+      file = c("diag_island_shares.csv", "diag_village_shares.csv",
+               "diag_island_sex_ratios.csv", "diag_village_sex_ratios.csv"),
+      contents = c("Island share of national population by year (population model diagnostic).",
+                   "South Tarawa village share of South Tarawa population by year (diagnostic).",
+                   "Island % male by year (diagnostic).",
+                   "South Tarawa village % male by year (diagnostic)."),
+      denominator = "Modelled population estimates.",
+      caveats = "Includes geographies left out of the diagnostic plots (south tarawa, betio)."
+    )
+  )
+  
+  # Years covered per CSV (read from the files)
+  
+  csv_files <- list.files(tables_dir, pattern = "\\.csv$")
+  
+  years_of <- function(f) {
+    d <- read_csv(file.path(tables_dir, f), show_col_types = FALSE, n_max = Inf,
+                  col_select = any_of(c("year", "month_date")))
+    if ("year" %in% names(d)) paste(range(d$year, na.rm = TRUE), collapse = "-")
+    else if ("month_date" %in% names(d)) paste(format(range(d$month_date, na.rm = TRUE), "%Y-%m"), collapse = " to ")
+    else "n/a"
+  }
+  
+  lines <- catalog %>%
+    filter(file %in% csv_files) %>%
+    mutate(line = paste0("- `", file, "`: ", contents, " Denominator: ", denominator,
+                         " Caveats: ", caveats, " Years: ", map_chr(file, years_of), "."))
+  
+  undocumented <- setdiff(csv_files, catalog$file)
+  
+  readme <- c(
+    "# Companion aggregate tables",
+    "",
+    "Aggregate CSVs only: no patient-level data. Year = registration (notification) year unless stated.",
+    "",
+    "## Run metadata",
+    "",
+    paste0("- Run date: ", format(Sys.Date())),
+    paste0("- Register file: ", register_file, " (reference slug: ", current_ref, ")"),
+    paste0("- Register date received: ", rec_date, " (parsed from 'rec' code in file name)"),
+    paste0("- Register years present: ", reg_years[1], "-", reg_years[2], " (latest year is partial)"),
+    paste0("- Annual tables cover: ", year_start, "-", year_end, " (last complete year); see Years on each line below"),
+    paste0("- Population source: data-raw/pop_census_long.csv (census years ",
+           paste(census_years, collapse = ", "), "); annual estimates ",
+           min(pop_master$year), "-", max(pop_master$year), "."),
+    "- Population method (R/04_island_pop_est_shareshift.R): national totals from a log-linear (exponential) regression on census totals; island and village shares interpolated linearly between census points, extrapolated beyond them with a dampened trend and re-normalised; village shares are of the South Tarawa total; divisions, councils and OI/ST are roll-ups of islands and villages; sex split from % male interpolated linearly.",
+    "- Long-format columns: year, geo_level, geo, sex, age_group, [table-specific stratum columns], measure, numerator, denominator, value, notes. `pct_` measures are 0-100; `cnr_per_100k` is per 100,000.",
+    "",
+    "## Files",
+    "",
+    lines$line,
+    if (length(undocumented) > 0) c("", paste0("Undocumented files: ", paste(undocumented, collapse = ", ")))
+  )
+  
+  writeLines(readme, file.path(tables_dir, "README.md"))
+  invisible(readme)
+}
