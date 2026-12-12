@@ -46,7 +46,11 @@ When proposing code, you **must** adhere to these preferences:
 
 -   **No PII**: Never ask for or output names, specific dates of birth, or exact home addresses.
 
--   **Debug via Inventory**: If cleaning fails, ask for a `count()` of unique values or the `data_error_log.csv` summary rather than raw rows.
+-   **Debug via Inventory**: If cleaning fails, ask for a `count()` of unique values or a summary of `data_error_log.csv` (e.g. counts by `field` and `clean_state`) rather than raw rows. The error log itself contains a `name` column and `unique_geo.csv` contains names and addresses, so never open or print either file.
+
+-   **Identifying fields are kept on purpose**: names and addresses remain in the processed project files because identification and re-identification are particular challenges in Kiribati, and fuzzy matching to programmatically identify or verify new versus relapse TB may be wanted in future. Do not propose stripping them from the pipeline; protect them by not reading them.
+
+-   **PII guard hook**: `.claude/hooks/pii_guard.py` (registered in `.claude/settings.json`) blocks agent reads of the raw register, `register_combined_*`, `register_raw_list`, `data_error_log.csv` and `unique_geo*.csv`, and prompts on code that displays their rows or touches `name` / `address`. Do not work around it (for example by copying a protected file elsewhere). If the user wants an agent to read a protected file, they must switch the hook off first (`/hooks` menu, or temporarily remove the entry from `.claude/settings.json` without committing); never edit or disable it yourself.
 
 -   **Zero-Identification Policy**: Any example data provided in chat must be synthetic or heavily anonymized.
 

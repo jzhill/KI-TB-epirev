@@ -86,6 +86,23 @@ Summary of pipeline:
 
 -   `~/renv`: Folders for R package management (ensures the code works on your machine exactly as it did on ours).
 
+## Data protection
+
+The TB register contains patient-identifying information (names, free-text addresses). `data-raw/` and `data-processed/` are git-ignored, so none of it is committed. Anything shared outside the project (the `outputs/` tables and plots) is aggregate only.
+
+**Identifying fields are deliberately kept in the project's processed files.** Identification and re-identification are particular challenges in Kiribati, and we may in future want to use fuzzy matching to programmatically identify or verify new versus relapse TB. Stripping names and addresses early would rule that out, so protection is applied at the point of AI-agent access rather than by removing the fields.
+
+### PII guard hook (Claude Code)
+
+`.claude/settings.json` registers a Claude Code `PreToolUse` hook (`.claude/hooks/pii_guard.py`) that stops an AI agent reading patient-level files into its context.
+
+-   **Blocked**: reading, searching or printing the raw register (`data-raw/register/`), `register_combined_raw` / `register_combined_clean`, `register_raw_list`, `data_error_log.csv` (contains names) and `unique_geo*.csv` (contains names and addresses), and searching inside `data-raw/` or `data-processed/`.
+-   **Prompts the user**: R/Python code that displays rows from those files (`head()`, `glimpse()`, `print()`) or refers to the `name` / `address` columns.
+-   **Allowed**: aggregate code (`count()`, `table()`, summaries) and everything else.
+-   **Limits**: it only sees what the agent is about to do, not the output, and it cannot see inside an R script run by name. It is a safeguard, not a guarantee. Requires `python` on the PATH.
+
+**If you want Claude to read a protected file**, you have to switch the hook off first: disable it from the `/hooks` menu in Claude Code, or temporarily remove the `PreToolUse` entry from `.claude/settings.json` (do not commit that change) and restore it afterwards. Prefer asking for an aggregate (for example a `count()` of unique values) instead.
+
 ## Raw project data required
 
 ### TB register file from NTP

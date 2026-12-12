@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Grep|Bash|PowerShell|mcp__positron__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/pii_guard.py\"",
+            "timeout": 10,
+            "statusMessage": "PII guard"
+          }
+        ]
+      }
+    ]
+  }
+}
